@@ -23,10 +23,12 @@ class RecSysEvaluator:
         return dcg
 
     @classmethod
-    def calculate_ndcg(cls, relevances: list[float], k: int = 5) -> float:
+    def calculate_ndcg(
+        cls, relevances: list[float], *, candidate_relevances: list[float], k: int = 5
+    ) -> float:
         """Расчет Normalized Discounted Cumulative Gain (NDCG@K)."""
         actual_dcg = cls.calculate_dcg(relevances, k)
-        ideal_relevances = sorted(relevances, reverse=True)
+        ideal_relevances = sorted(candidate_relevances, reverse=True)
         ideal_dcg = cls.calculate_dcg(ideal_relevances, k)
         if ideal_dcg == 0.0:
             return 0.0
@@ -79,14 +81,17 @@ class RecSysEvaluator:
         profile: UserProfile,
         baseline_materials: list[Material],
         model_materials: list[Material],
+        catalog: list[Material],
     ) -> ProfileBenchmarkResult:
         """Проводит оценку выдачи бейзлайна и нашей модели для одного профиля."""
         # Релевантности для NDCG
-        baseline_rels = [cls.assess_material_relevance(m, profile) for m in baseline_materials]
-        model_rels = [cls.assess_material_relevance(m, profile) for m in model_materials]
+        labels = {m.id: cls.assess_material_relevance(m, profile) for m in catalog}
+        candidate_relevances = list(labels.values())
+        baseline_rels = [labels[m.id] for m in baseline_materials]
+        model_rels = [labels[m.id] for m in model_materials]
 
-        baseline_ndcg = cls.calculate_ndcg(baseline_rels, k=5)
-        model_ndcg = cls.calculate_ndcg(model_rels, k=5)
+        baseline_ndcg = cls.calculate_ndcg(baseline_rels, candidate_relevances=candidate_relevances)
+        model_ndcg = cls.calculate_ndcg(model_rels, candidate_relevances=candidate_relevances)
 
         # Precision@5 (доля материалов с релевантностью >= 2.0)
         baseline_p5 = round(sum(1 for r in baseline_rels[:5] if r >= 2.0) / 5.0, 4)
@@ -129,7 +134,7 @@ class RecSysEvaluator:
             model_ndcg_at_5=model_ndcg,
             baseline_precision_at_5=baseline_p5,
             model_precision_at_5=model_p5,
-            baseline_issues=baseline_issues if baseline_issues else ["Низкая точность ранжирования"],
+            baseline_issues=baseline_issues if baseline_issues else ["По заданным правилам характерных ошибок не выявлено"],
             model_advantages=model_advantages,
         )
 

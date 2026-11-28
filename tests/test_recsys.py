@@ -84,15 +84,25 @@ def test_scaling_profile_recommendations():
     assert rec_ids[0] != "mat-001"
 
 
-def test_benchmark_superiority_over_baseline():
-    """Наша модель должна превосходить простой бейзлайн по среднему NDCG@5 и Stage Match Rate."""
+def test_ndcg_uses_the_same_ideal_for_weak_and_strong_rankings():
+    from backend.app.services.evaluator import RecSysEvaluator
+
+    labels = [1.0] * 5 + [3.0] * 5
+    ndcg = RecSysEvaluator.calculate_ndcg
+    assert ndcg([1.0] * 5, candidate_relevances=labels) == pytest.approx(1 / 7, abs=0.0001)
+    assert ndcg([3.0] * 5, candidate_relevances=labels) == 1.0
+    assert ndcg([0.0], candidate_relevances=[0.0]) == 0.0
+    assert ndcg([1.0, 3.0], candidate_relevances=[1.0, 3.0], k=2) < 1.0
+
+
+def test_benchmark_summary_matches_per_profile_results():
     benchmark = recsys_pipeline.run_benchmark()
-
-    avg_model_ndcg = benchmark.summary["average_model_ndcg_at_5"]
-    avg_baseline_ndcg = benchmark.summary["average_baseline_ndcg_at_5"]
-
-    assert avg_model_ndcg >= avg_baseline_ndcg
-    assert benchmark.summary["total_profiles_evaluated"] == 4
+    assert benchmark.summary["total_profiles_evaluated"] == len(benchmark.profiles) == 4
+    for system in ("baseline", "model"):
+        key = f"{system}_ndcg_at_5"
+        values = [getattr(profile, key) for profile in benchmark.profiles]
+        assert all(0 <= value <= 1 for value in values)
+        assert benchmark.summary[f"average_{key}"] == round(sum(values) / len(values), 4)
 
 
 def test_api_health(client):

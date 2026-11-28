@@ -92,6 +92,7 @@ class RecSysPipeline:
         на всех эталонных профилях жюри.
         """
         profiles = catalog_service.get_all_profiles()
+        catalog = catalog_service.get_all_materials()
         results = []
 
         total_baseline_ndcg = 0.0
@@ -109,7 +110,7 @@ class RecSysPipeline:
             model_materials = [rec.material for rec in model_resp.recommendations]
 
             # Оценка
-            bench_res = evaluator.evaluate_profile(p, baseline_materials, model_materials)
+            bench_res = evaluator.evaluate_profile(p, baseline_materials, model_materials, catalog)
             results.append(bench_res)
 
             total_baseline_ndcg += bench_res.baseline_ndcg_at_5
@@ -117,26 +118,26 @@ class RecSysPipeline:
             total_baseline_smr += bench_res.baseline_stage_match_rate
             total_model_smr += bench_res.model_stage_match_rate
 
-        n = len(profiles) if profiles else 1
-        avg_baseline_ndcg = round(total_baseline_ndcg / n, 4)
-        avg_model_ndcg = round(total_model_ndcg / n, 4)
-        avg_baseline_smr = round(total_baseline_smr / n, 4)
-        avg_model_smr = round(total_model_smr / n, 4)
+        n = len(results)
+        avg_baseline_ndcg = round(total_baseline_ndcg / n, 4) if n else 0.0
+        avg_model_ndcg = round(total_model_ndcg / n, 4) if n else 0.0
+        avg_baseline_smr = round(total_baseline_smr / n, 4) if n else 0.0
+        avg_model_smr = round(total_model_smr / n, 4) if n else 0.0
 
-        ndcg_uplift = round(((avg_model_ndcg - avg_baseline_ndcg) / (avg_baseline_ndcg or 1e-4)) * 100, 1)
-        smr_uplift = round(((avg_model_smr - avg_baseline_smr) / (avg_baseline_smr or 1e-4)) * 100, 1)
+        def relative_change(model: float, baseline: float) -> str:
+            return f"{(model / baseline - 1) * 100:+.1f}%" if baseline else "н/д"
 
         summary = {
             "total_profiles_evaluated": n,
             "average_baseline_ndcg_at_5": avg_baseline_ndcg,
             "average_model_ndcg_at_5": avg_model_ndcg,
-            "ndcg_uplift_percent": f"+{ndcg_uplift}%",
+            "ndcg_uplift_percent": relative_change(avg_model_ndcg, avg_baseline_ndcg),
             "average_baseline_stage_match_rate": f"{int(avg_baseline_smr * 100)}%",
             "average_model_stage_match_rate": f"{int(avg_model_smr * 100)}%",
-            "stage_match_uplift_percent": f"+{smr_uplift}%",
+            "stage_match_uplift_percent": relative_change(avg_model_smr, avg_baseline_smr),
             "key_finding": (
-                "Гибридный RecSys превосходит бейзлайн по релевантности и полностью устраняет "
-                "критические ошибки выдачи курсов не по стадии развития бизнеса."
+                "Офлайн-сравнение на синтетических профилях и эвристических метках; "
+                "не измеряет эффект на реальных пользователях."
             ),
         }
 
